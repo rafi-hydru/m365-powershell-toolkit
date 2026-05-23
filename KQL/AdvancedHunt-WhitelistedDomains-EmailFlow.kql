@@ -1,0 +1,59 @@
+// Advanced Hunting - Inbound Email Traffic from Specific Sender Domains
+// Scope: Last 30 days | Table: EmailEvents (Microsoft Defender XDR)
+// Usage: Paste into Microsoft Defender XDR > Hunting > Advanced Hunting
+//
+// Purpose: Quantify inbound email volume from whitelisted/bypassed sender domains
+//          to support ETR governance reviews and assess removal impact before
+//          retiring legacy transport rule overrides.
+
+let WhitelistedDomains = dynamic([
+    "notification.fortinet.net",
+    "centrocomercialsantafe.com",
+    "djwurdack.com",
+    "workingadvantage.com",
+    "plumbenefits.com",
+    "beneplace.com",
+    "dailypay.com",
+    "pro.emburse.app"
+    // Add your own whitelisted/bypassed domains here
+]);
+
+EmailEvents
+| where Timestamp >= ago(30d)
+| where EmailDirection == "Inbound"
+| where SenderMailFromDomain in~ (WhitelistedDomains)
+    or SenderFromDomain in~ (WhitelistedDomains)
+| summarize
+    TotalEmails       = count(),
+    UniqueRecipients  = dcount(RecipientEmailAddress),
+    FirstSeen         = min(Timestamp),
+    LastSeen          = max(Timestamp),
+    SubjectSamples    = make_set(Subject, 5),
+    DeliveryActions   = make_set(DeliveryAction, 10),
+    DeliveryLocations = make_set(DeliveryLocation, 10),
+    ThreatTypes       = make_set(ThreatTypes, 10),
+    SenderAddresses   = make_set(SenderFromAddress, 10)
+    by SenderMailFromDomain, SenderFromDomain, SenderIPv4
+| order by TotalEmails desc
+
+// --- Per-email detail view ---
+// Uncomment below for raw per-email rows instead of the summary above.
+//
+// EmailEvents
+// | where Timestamp >= ago(30d)
+// | where EmailDirection == "Inbound"
+// | where SenderMailFromDomain in~ (WhitelistedDomains)
+//     or SenderFromDomain in~ (WhitelistedDomains)
+// | project
+//     Timestamp,
+//     SenderFromAddress,
+//     SenderMailFromDomain,
+//     SenderFromDomain,
+//     SenderIPv4,
+//     RecipientEmailAddress,
+//     Subject,
+//     DeliveryAction,
+//     DeliveryLocation,
+//     ThreatTypes,
+//     DetectionMethods
+// | order by Timestamp desc
